@@ -1,0 +1,289 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SignAI - Sign Language Recognition</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #101827;
+            color: white;
+            text-align: center;
+            padding: 30px 15px;
+        }
+
+        h1 {
+            color: #60a5fa;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            color: #b8c4d6;
+            margin-bottom: 25px;
+        }
+
+        .container {
+            max-width: 750px;
+            margin: auto;
+            background: #1e293b;
+            padding: 25px;
+            border-radius: 15px;
+        }
+
+        video {
+            width: 100%;
+            max-width: 600px;
+            background: black;
+            border-radius: 12px;
+            transform: scaleX(-1);
+        }
+
+        .prediction {
+            margin: 20px 0;
+            font-size: 25px;
+            font-weight: bold;
+        }
+
+        .word {
+            margin: 20px 0;
+            padding: 18px;
+            background: #0f172a;
+            border-radius: 10px;
+            font-size: 28px;
+            min-height: 65px;
+            overflow-wrap: anywhere;
+        }
+
+        button {
+            padding: 12px 20px;
+            margin: 7px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 15px;
+            font-weight: bold;
+            background: #2563eb;
+            color: white;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        #status {
+            margin: 15px;
+            color: #cbd5e1;
+        }
+
+        .footer {
+            margin-top: 25px;
+            color: #94a3b8;
+            font-size: 13px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>SignAI</h1>
+    <p class="subtitle">
+        AI-Based Real-Time Sign Language Alphabet Recognition
+    </p>
+
+    <div class="container">
+
+        <video id="video" autoplay playsinline muted></video>
+
+        <canvas id="canvas" hidden></canvas>
+
+        <p id="status">Camera not started</p>
+
+        <div class="prediction" id="prediction">
+            Prediction: --
+        </div>
+
+        <p id="confidence">Confidence: 0%</p>
+
+        <p id="hold">Stable frames: 0/15</p>
+
+        <h3>Recognized Word</h3>
+
+        <div class="word" id="word"></div>
+
+        <button id="startBtn">Start Camera</button>
+        <button id="spaceBtn">Space</button>
+        <button id="backBtn">Backspace</button>
+        <button id="clearBtn">Clear</button>
+
+    </div>
+
+    <p class="footer">
+        SignAI | Powered by MediaPipe and Machine Learning
+    </p>
+
+<script>
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+
+    const prediction = document.getElementById("prediction");
+    const confidence = document.getElementById("confidence");
+    const hold = document.getElementById("hold");
+    const word = document.getElementById("word");
+    const status = document.getElementById("status");
+
+    let typedText = "";
+    let lastPrediction = null;
+    let stableFrames = 0;
+    let letterAdded = false;
+    let cameraStream = null;
+    let running = false;
+    let processing = false;
+
+    const REQUIRED_FRAMES = 15;
+
+    document.getElementById("startBtn").onclick = async () => {
+        try {
+            cameraStream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: "user" },
+                audio: false
+            });
+
+            video.srcObject = cameraStream;
+            await video.play();
+
+            running = true;
+            status.textContent = "Camera active";
+            document.getElementById("startBtn").textContent = "Camera Started";
+
+            processFrames();
+
+        } catch (error) {
+            status.textContent = "Camera access failed: " + error.message;
+        }
+    };
+
+    async function processFrames() {
+        if (!running) return;
+
+        if (!processing && video.readyState >= 2) {
+            processing = true;
+
+            try {
+                canvas.width = 320;
+                canvas.height = Math.round(
+                    320 * video.videoHeight / video.videoWidth
+                );
+
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+                const blob = await new Promise(resolve =>
+                    canvas.toBlob(resolve, "image/jpeg", 0.75)
+                );
+
+                if (!blob) throw new Error("Frame capture failed");
+
+                const formData = new FormData();
+                formData.append("frame", blob, "frame.jpg");
+
+                const response = await fetch("/predict", {
+                    method: "POST",
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    throw new Error("Prediction request failed");
+                }
+
+                const data = await response.json();
+                updatePrediction(data);
+
+            } catch (error) {
+                status.textContent = "Processing error: " + error.message;
+            } finally {
+                processing = false;
+            }
+        }
+
+        if (running) {
+            setTimeout(processFrames, 100);
+        }
+    }
+
+    function updatePrediction(data) {
+        const current = data.prediction;
+        const confidenceValue = Number(data.confidence) || 0;
+
+        prediction.textContent = "Prediction: " + current;
+
+        confidence.textContent =
+            "Confidence: " + (confidenceValue * 100).toFixed(1) + "%";
+
+        const validLetter =
+            current !== "No hand" && current !== "Uncertain";
+
+        if (!validLetter) {
+            stableFrames = 0;
+            lastPrediction = null;
+            letterAdded = false;
+        } else if (current === lastPrediction) {
+            stableFrames++;
+        } else {
+            stableFrames = 1;
+            lastPrediction = current;
+            letterAdded = false;
+        }
+
+        if (
+            validLetter &&
+            stableFrames >= REQUIRED_FRAMES &&
+            !letterAdded
+        ) {
+            typedText += current;
+            letterAdded = true;
+            word.textContent = typedText;
+
+            status.textContent = "Letter " + current + " added!";
+        }
+
+        hold.textContent =
+            "Stable frames: " +
+            Math.min(stableFrames, REQUIRED_FRAMES) +
+            "/" + REQUIRED_FRAMES;
+    }
+
+    document.getElementById("spaceBtn").onclick = () => {
+        typedText += " ";
+        word.textContent = typedText;
+    };
+
+    document.getElementById("backBtn").onclick = () => {
+        typedText = typedText.slice(0, -1);
+        word.textContent = typedText;
+    };
+
+    document.getElementById("clearBtn").onclick = () => {
+        typedText = "";
+        word.textContent = "";
+    };
+
+    window.addEventListener("beforeunload", () => {
+        running = false;
+
+        if (cameraStream) {
+            cameraStream.getTracks().forEach(track => track.stop());
+        }
+    });
+</script>
+
+</body>
+</html>
