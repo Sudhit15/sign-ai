@@ -82,7 +82,11 @@ def predict():
         frame, cv2.COLOR_BGR2RGB
     )
 
+    print("DEBUG: Starting MediaPipe processing", flush=True)
+
     results = hands_detector.process(rgb_frame)
+
+    print("DEBUG: MediaPipe processing completed", flush=True)
 
     if not results.multi_hand_landmarks:
         return jsonify({
@@ -102,8 +106,9 @@ def predict():
     scaled = scaler.transform(
         normalized.reshape(1, -1)
     )
-
+    print("DEBUG: Starting MLP prediction", flush=True)
     probabilities = model.predict_proba(scaled)[0]
+    print("DEBUG: MLP prediction completed", flush=True)
 
     best_index = np.argmax(probabilities)
 
