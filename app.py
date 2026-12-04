@@ -9,8 +9,8 @@ from flask import Flask, render_template, request, jsonify
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-MODEL_PATH = os.path.join(BASE_DIR, "models", "mlp_model.pkl")
-SCALER_PATH = os.path.join(BASE_DIR, "models", "scaler.pkl")
+MODEL_PATH = os.path.join(BASE_DIR, "models", "deploy", "mlp_model.pkl")
+SCALER_PATH = os.path.join(BASE_DIR, "models", "deploy", "scaler.pkl")
 
 model = joblib.load(MODEL_PATH)
 scaler = joblib.load(SCALER_PATH)
