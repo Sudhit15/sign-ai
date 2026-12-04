@@ -14,6 +14,8 @@ def log_memory():
 
         print(f"DEBUG: Container memory usage: {current:.2f} MB", flush=True)
         print(f"DEBUG: Container memory limit: {limit}", flush=True)
+        with open("/sys/fs/cgroup/memory.events") as f:
+            print("DEBUG: Memory events:", f.read().replace("\n", " "), flush=True)
 
     except Exception as e:
         print(f"DEBUG: Memory check unavailable: {e}", flush=True)
