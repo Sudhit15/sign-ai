@@ -4,6 +4,19 @@ import cv2
 import numpy as np
 import joblib
 import mediapipe as mp
+def log_memory():
+    try:
+        with open("/sys/fs/cgroup/memory.current") as f:
+            current = int(f.read()) / (1024 * 1024)
+
+        with open("/sys/fs/cgroup/memory.max") as f:
+            limit = f.read().strip()
+
+        print(f"DEBUG: Container memory usage: {current:.2f} MB", flush=True)
+        print(f"DEBUG: Container memory limit: {limit}", flush=True)
+
+    except Exception as e:
+        print(f"DEBUG: Memory check unavailable: {e}", flush=True)
 
 from flask import Flask, render_template, request, jsonify
 
@@ -61,6 +74,7 @@ def home():
 
 @app.route("/predict", methods=["POST"])
 def predict():
+    log_memory()
 
     if "frame" not in request.files:
         return jsonify({"error": "No image received"}), 400
@@ -82,11 +96,13 @@ def predict():
         frame, cv2.COLOR_BGR2RGB
     )
 
+    log_memory()
     print("DEBUG: Starting MediaPipe processing", flush=True)
 
     results = hands_detector.process(rgb_frame)
 
     print("DEBUG: MediaPipe processing completed", flush=True)
+    log_memory()
 
     if not results.multi_hand_landmarks:
         return jsonify({
