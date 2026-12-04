@@ -179,9 +179,9 @@
             processing = true;
 
             try {
-                canvas.width = 320;
+                canvas.width = 192;
                 canvas.height = Math.round(
-                    320 * video.videoHeight / video.videoWidth
+                    192 * video.videoHeight / video.videoWidth
                 );
 
                 ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
